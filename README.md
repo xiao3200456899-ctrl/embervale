@@ -1,5 +1,11 @@
 # Embervale — A Tiny Open World
 
+[![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+![rank](https://make.fun/badge/best-open-world-game-20261224-0000/xiao3200456899-ctrl/embervale/rank.svg)
+![reward](https://make.fun/badge/best-open-world-game-20261224-0000/xiao3200456899-ctrl/embervale/reward.svg)
+
+Entered in the make.fun competition: https://make.fun/bounty/best-open-world-game-20261224-0000
+
 A complete, original open-world game in a **single HTML file**. No dependencies,
 no build step, no network — it runs fully offline in any desktop browser.
 

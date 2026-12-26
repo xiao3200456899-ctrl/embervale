@@ -11,7 +11,7 @@ no build step, no network — it runs fully offline in any desktop browser.
 
 ## How to play
 
-Open `index.html` in a desktop browser (double-click it), then click
+Open `game/index.html` in a desktop browser (double-click it), then click
 **Begin the Journey**.
 
 The 12 Ember Crystals that light the valley have been scattered by a storm.
@@ -58,7 +58,7 @@ and bring dawn back to Embervale.
 
 ## Tech
 
-Pure HTML5 Canvas + vanilla JavaScript in one file (`index.html`, ~37 KB).
+Pure HTML5 Canvas + vanilla JavaScript in one file (`game/index.html`, ~37 KB).
 All art is drawn in code — no image or audio assets. Works offline from
 `file://`. Node.js is **not** required to play; it was only used to syntax-check
 the embedded script during development.

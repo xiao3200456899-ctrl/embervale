@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Embervale — A Tiny Open World</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1020;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#fff; }
+  #game { display:block; width:100vw; height:100vh; cursor:crosshair; }
+  .overlay { position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; z-index:10;
+    background:radial-gradient(ellipse at 50% 35%, rgba(38,64,120,.88), rgba(6,10,24,.96) 75%);
+    padding:24px; }
+  .hidden { display:none !important; }
+  h1 { font-size:clamp(42px,8vw,84px); letter-spacing:4px; font-weight:800;
+    background:linear-gradient(180deg,#ffe9a8,#ffb347 55%,#ff7b54);
+    -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { margin-top:6px; font-size:clamp(14px,2.4vw,19px); color:#cfe0ff; letter-spacing:2px; }
+  .card { margin-top:26px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16);
+    border-radius:16px; padding:18px 26px; max-width:560px; line-height:1.75; font-size:15px; color:#e8efff; }
+  .card b { color:#ffd97a; }
+  kbd { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35);
+    border-bottom-width:3px; border-radius:6px; padding:1px 8px; font-family:inherit; font-size:13px; }
+  button { margin-top:28px; font-size:20px; font-weight:700; letter-spacing:1px;
+    padding:14px 46px; border:none; border-radius:999px; cursor:pointer; color:#2a1503;
+    background:linear-gradient(180deg,#ffe29a,#ffb347); box-shadow:0 8px 30px rgba(255,170,60,.45);
+    transition:transform .12s ease; }
+  button:hover { transform:translateY(-2px) scale(1.03); }
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  #topbar { position:absolute; top:14px; left:16px; right:16px; display:flex;
+    justify-content:space-between; align-items:flex-start; }
+  .panel { background:rgba(8,14,30,.55); border:1px solid rgba(255,255,255,.18);
+    border-radius:12px; padding:10px 14px; }
+  #hpwrap { width:220px; height:16px; background:rgba(255,255,255,.15);
+    border-radius:999px; overflow:hidden; margin-top:5px; }
+  #hpbar { height:100%; width:100%; border-radius:999px;
+    background:linear-gradient(90deg,#ff5f6d,#ffc371); transition:width .2s ease; }
+  #quest { font-size:14px; color:#ffe9a8; max-width:300px; line-height:1.5; }
+  #minimap { position:absolute; right:16px; bottom:16px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.25); background:rgba(8,14,30,.6); }
+  #toast { position:absolute; left:50%; bottom:110px; transform:translateX(-50%);
+    background:rgba(8,14,30,.75); border:1px solid rgba(255,217,122,.5); color:#ffe9a8;
+    padding:10px 22px; border-radius:999px; font-size:15px; opacity:0; transition:opacity .3s; white-space:nowrap; }
+  #dialog { position:absolute; left:50%; bottom:26px; transform:translateX(-50%);
+    width:min(620px,92vw); background:rgba(8,14,30,.82); border:1px solid rgba(255,255,255,.25);
+    border-radius:14px; padding:14px 20px; font-size:15px; line-height:1.6; }
+  #dialog .who { color:#ffd97a; font-weight:700; }
+  #touch { position:fixed; inset:0; z-index:6; pointer-events:none; display:none; }
+  #touch.on { display:block; }
+  #joy { position:absolute; left:22px; bottom:26px; width:124px; height:124px; border-radius:50%;
+    background:rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.35); pointer-events:auto; touch-action:none; }
+  #stick { position:absolute; left:50%; top:50%; width:54px; height:54px; border-radius:50%;
+    background:rgba(255,217,122,.85); transform:translate(-50%,-50%); }
+  .tbtn { position:absolute; width:72px; height:72px; border-radius:50%; pointer-events:auto; touch-action:none;
+    background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.4); color:#fff;
+    font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  #btnAtk { right:24px; bottom:96px; background:rgba(255,179,71,.55); }
+  #btnTalk { right:108px; bottom:26px; }
+  #lowhp { position:fixed; inset:0; pointer-events:none; z-index:4; opacity:0;
+    box-shadow:inset 0 0 120px rgba(255,30,40,.75); transition:opacity .3s; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="panel">
+      <div style="font-size:15px;">❤️ HP <span id="hptext">100</span></div>
+      <div id="hpwrap"><div id="hpbar"></div></div>
+      <div style="margin-top:6px;font-size:15px;">💎 <span id="crystals">0</span>/12 &nbsp; ⭐ <span id="score">0</span> &nbsp; <span id="clock">☀️ Day</span></div>
+    </div>
+    <div class="panel" id="quest">🗺️ Quest: Recover the 12 Ember Crystals scattered across Embervale. Talk to villagers for hints!</div>
+  </div>
+  <canvas id="minimap" width="168" height="168"></canvas>
+  <div id="toast"></div>
+  <div id="dialog" class="hidden"><span class="who" id="dwho"></span><br><span id="dtext"></span></div>
+</div>
+
+<div id="lowhp"></div>
+<div id="touch"><div id="joy"><div id="stick"></div></div>
+  <div class="tbtn" id="btnAtk">⚔️ ATK</div><div class="tbtn" id="btnTalk">💬 TALK</div></div>
+
+<div class="overlay" id="startScreen">
+  <h1>EMBERVALE</h1>
+  <div class="sub">A TINY OPEN WORLD</div>
+  <div class="card">
+    The 12 <b>Ember Crystals</b> that light the valley have been scattered by a storm.
+    Explore forests, a lake, a village and the old ruins — recover every crystal and
+    bring dawn back to Embervale. Beware the slimes after dark!<br><br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows — move &nbsp; <kbd>Shift</kbd> — sprint<br>
+    <kbd>Space</kbd> / click — sword swing &nbsp; <kbd>E</kbd> — talk &nbsp; <kbd>P</kbd> — pause &nbsp; <kbd>M</kbd> — mute<br>
+    📱 Touch: left joystick to move, ATK / TALK buttons on the right.
+  </div>
+  <button id="startBtn">▶ &nbsp;Begin the Journey</button>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <h1 id="endTitle">DAWN RETURNS</h1>
+  <div class="sub" id="endSub">All 12 Ember Crystals recovered!</div>
+  <div class="card" id="endStats"></div>
+  <button id="againBtn">↻ &nbsp;Play Again</button>
+</div>
+
+<script>
+"use strict";
+/* ================= Embervale — original tiny open-world game ================= */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const mini = document.getElementById("minimap");
+const mctx = mini.getContext("2d");
+let W = 0, H = 0;
+function resize(){ W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+addEventListener("resize", resize); resize();
+
+const WORLD = 4200;
+const rand = (()=>{ let s = 20261227; return ()=>{ s = (s*1103515245 + 12345) % 2147483648; return s/2147483648; }; })();
+const rr = (a,b)=> a + rand()*(b-a);
+const clamp = (v,a,b)=> Math.max(a, Math.min(b, v));
+
+/* ---------- world generation (deterministic) ---------- */
+const lake = { x:3050, y:1050, r:430 };
+const village = { x:1050, y:3050 };
+const ruins = { x:3400, y:3400 };
+const trees = [], rocks = [], houses = [], flowers = [], crystals = [], npcs = [], slimes = [];
+function clearOf(x,y){
+  if (Math.hypot(x-lake.x, y-lake.y) < lake.r+60) return false;
+  if (Math.hypot(x-village.x, y-village.y) < 330) return false;
+  if (Math.hypot(x-ruins.x, y-ruins.y) < 300) return false;
+  if (Math.hypot(x-WORLD/2, y-WORLD/2) < 260) return false;
+  return true;
+}
+for (let i=0;i<520;i++){ const x=rr(80,WORLD-80), y=rr(80,WORLD-80);
+  if (clearOf(x,y)) trees.push({x,y,r:rr(26,44),hue:rr(-14,14),ph:rr(0,6.28)}); }
+for (let i=0;i<150;i++){ const x=rr(80,WORLD-80), y=rr(80,WORLD-80);
+  if (clearOf(x,y)) rocks.push({x,y,r:rr(16,34),rot:rr(0,6.28)}); }
+for (let i=0;i<900;i++){ const x=rr(0,WORLD), y=rr(0,WORLD);
+  if (Math.hypot(x-lake.x,y-lake.y) > lake.r+10)
+    flowers.push({x,y,c:["#ffd97a","#ff9ecb","#b7a6ff","#ffffff"][i%4],ph:rr(0,6.28)}); }
+const houseSpots = [[-210,-150],[-40,-210],[150,-140],[-230,60],[190,40],[-60,190],[140,200]];
+for (const [dx,dy] of houseSpots) houses.push({x:village.x+dx, y:village.y+dy, w:120, h:96, roof:["#b5543c","#8a5aa0","#3c7ab5","#b58a3c"][houses.length%4]});
+for (let i=0;i<9;i++){ const a=i/9*6.283; rocks.push({x:ruins.x+Math.cos(a)*rr(150,240), y:ruins.y+Math.sin(a)*rr(150,240), r:rr(30,52), rot:rr(0,6.28)}); }
+
+const crystalSpots = [
+  [420,420],[1500,620],[2500,420],[3750,520],[3050,1050],[620,1650],
+  [2100,1500],[3850,1850],[420,2650],[1750,2550],[2650,2350],[3400,3400]
+];
+crystalSpots.forEach(([x,y],i)=> crystals.push({x,y,got:false,ph:i*0.9}));
+
+const npcDefs = [
+  ["Elder Mira","The storm threw the crystals to the four corners, child. Check the lake shore and the old ruins — and mind the slimes at night."],
+  ["Finn the Fisher","I saw something glowing IN the lake. Wade in, the shallows won't hurt you. Probably."],
+  ["Bram the Smith","Your sword is fine. Swing with SPACE or a click. Sprint with SHIFT when the green ones swarm."],
+  ["Little Wren","I hid — I mean, I SAW a crystal near the big flowers north-west! Race you there!"],
+  ["Sage Odo","When rain comes, slimes grow bold. When dawn comes, they melt away. Time your journey."]
+];
+npcDefs.forEach(([name,line],i)=>{
+  npcs.push({x:village.x+rr(-260,260), y:village.y+rr(-260,260), name, line,
+    hue:[280,200,20,130,45][i], tx:0, ty:0, wait:rr(0,3), ph:rr(0,6.28)});
+  const _n=npcs[npcs.length-1]; _n.tx=_n.x; _n.ty=_n.y;
+});
+function spawnSlimes(n){
+  for (let i=0;i<n;i++){
+    let x,y,tries=0;
+    do { x=rr(150,WORLD-150); y=rr(150,WORLD-150); tries++; }
+    while ((Math.hypot(x-player.x,y-player.y)<520 || Math.hypot(x-village.x,y-village.y)<380) && tries<60);
+    if (Math.hypot(x-player.x,y-player.y)<420) continue;
+    slimes.push({x,y,hp:3,r:22,ph:rr(0,6.28),hitCd:0,flash:0,vx:0,vy:0});
+  }
+}
+
+/* ---------- game state ---------- */
+const player = { x:WORLD/2, y:WORLD/2, r:20, hp:100, speed:265, face:1, walk:0, swing:0, hurtCd:0 };
+let state = "start";
+let score = 0, got = 0, kills = 0, elapsed = 0, lastHurt = -99;
+let dayT = 0.32;
+let weather = "clear", weatherT = 26, rainDrops = [];
+let particles = [], floaters = [], cam = {x:0,y:0}, shake = 0;
+const keys = {};
+addEventListener("keydown", e=>{
+  keys[e.key.toLowerCase()] = true;
+  if ([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase())) e.preventDefault();
+  if (state==="play" && e.key===" ") swing();
+  if (state==="play" && (e.key==="e"||e.key==="E")) talk();
+  if ((e.key==="p"||e.key==="P") && (state==="play"||state==="pause")){
+    state = state==="play" ? "pause" : "play";
+    toast(state==="pause" ? "⏸ Paused — press P to resume" : "▶ Resumed");
+  }
+});
+addEventListener("keyup", e=> keys[e.key.toLowerCase()] = false);
+addEventListener("blur", ()=>{ for (const k in keys) keys[k]=false; });
+addEventListener("keydown", e=>{
+  if (e.key==="m"||e.key==="M"){ muted=!muted; toast(muted?"🔇 Sound off":"🔊 Sound on"); }
+});
+canvas.addEventListener("mousedown", ()=>{ if (state==="play") swing(); });
+
+/* ---------- tiny WebAudio synth (no assets) ---------- */
+let AC=null, muted=false;
+function audioInit(){ if (!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if (AC && AC.state==="suspended") AC.resume(); }
+function beep(f0,f1,dur,type,vol,delay){
+  if (!AC || muted) return;
+  const t=AC.currentTime+(delay||0), o=AC.createOscillator(), g=AC.createGain();
+  o.type=type||"sine"; o.frequency.setValueAtTime(f0,t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);
+  g.gain.setValueAtTime(vol||0.12,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t+dur+0.02);
+}
+const sfx={
+  swing:()=>beep(720,180,0.14,"triangle",0.06),
+  hit:()=>beep(240,90,0.12,"square",0.08),
+  kill:()=>{beep(520,880,0.16,"triangle",0.10);beep(780,1240,0.2,"sine",0.08,0.07);},
+  hurt:()=>beep(180,70,0.22,"sawtooth",0.10),
+  crystal:()=>{[880,1174,1568].forEach((f,i)=>beep(f,f,0.22,"sine",0.11,i*0.09));},
+  talk:()=>beep(660,880,0.1,"sine",0.07),
+  win:()=>{[523,659,784,1046].forEach((f,i)=>beep(f,f,0.35,"triangle",0.12,i*0.14));},
+  lose:()=>{[392,330,262,196].forEach((f,i)=>beep(f,f*0.94,0.4,"triangle",0.11,i*0.18));}
+};
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(t._h); t._h = setTimeout(()=> t.style.opacity = 0, 2600);
+}
+function burst(x,y,color,n,spd){
+  for (let i=0;i<n;i++){ const a=Math.random()*6.283, s=rr(spd*0.3,spd);
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,life:rr(.4,.9),t:0,color,r:rr(2,5)}); }
+}
+function floater(x,y,text,color){ floaters.push({x,y,text,color,t:0}); }
+
+function swing(){
+  if (player.swing > 0 || state!=="play") return;
+  player.swing = 0.32; sfx.swing();
+  for (const s of slimes){
+    if (Math.hypot(s.x-player.x, s.y-player.y) < 108){
+      s.hp--; s.flash = 0.15; sfx.hit(); shake = Math.max(shake, 2.5);
+      const a = Math.atan2(s.y-player.y, s.x-player.x);
+      s.vx = Math.cos(a)*330; s.vy = Math.sin(a)*330;
+      floater(s.x, s.y-34, "-1", "#d8ffb0");
+      burst(s.x, s.y, "#8dff7a", 10, 190);
+      if (s.hp <= 0){ s.dead = true; kills++; score += 50; sfx.kill();
+        floater(s.x, s.y-30, "+50", "#8dff7a"); burst(s.x, s.y, "#c6ffb0", 26, 260);
+        if (Math.random()<0.45){ player.hp = clamp(player.hp+12,0,100); floater(player.x,player.y-44,"+12 HP","#ff9ecb"); }
+      }
+    }
+  }
+  for (let i=slimes.length-1;i>=0;i--) if (slimes[i].dead) slimes.splice(i,1);
+}
+let dialogNpc = null;
+function talk(){
+  let best=null, bd=110;
+  for (const n of npcs){ const d=Math.hypot(n.x-player.x,n.y-player.y); if (d<bd){bd=d;best=n;} }
+  const box = document.getElementById("dialog");
+  if (!best){ box.classList.add("hidden"); dialogNpc=null; return; }
+  dialogNpc = best; sfx.talk();
+  document.getElementById("dwho").textContent = best.name;
+  document.getElementById("dtext").textContent = "“" + best.line + "”";
+  box.classList.remove("hidden");
+  score += best.talked ? 0 : 10; best.talked = true;
+}
+
+/* ---------- update ---------- */
+function collide(e){
+  e.x = clamp(e.x, 40, WORLD-40); e.y = clamp(e.y, 40, WORLD-40);
+  for (const h of houses){
+    const hw=h.w/2+e.r*0.7, hh=h.h/2+e.r*0.7;
+    const dx=e.x-h.x, dy=e.y-(h.y+4);
+    if (Math.abs(dx)<hw && Math.abs(dy)<hh){
+      if (hw-Math.abs(dx) < hh-Math.abs(dy)) e.x = h.x + (dx>=0?hw:-hw);
+      else e.y = h.y+4 + (dy>=0?hh:-hh);
+    }
+  }
+  const check=(x,y,r)=>{
+    const dx=e.x-x, dy=e.y-y, min=e.r+r, d2=dx*dx+dy*dy;
+    if (d2<min*min){
+      if (d2<0.0001){ e.x = x+min; return; }
+      const d=Math.sqrt(d2); e.x = x+dx/d*min; e.y = y+dy/d*min;
+    }
+  };
+  for (const t of trees) if (Math.abs(t.x-e.x)<90 && Math.abs(t.y-e.y)<90) check(t.x,t.y,t.r*0.42);
+  for (const r of rocks) if (Math.abs(r.x-e.x)<100 && Math.abs(r.y-e.y)<100) check(r.x,r.y,r.r*0.8);
+  e.x = clamp(e.x, 40, WORLD-40); e.y = clamp(e.y, 40, WORLD-40);
+}
+function isNight(){ return dayT < 0.22 || dayT > 0.78; }
+function update(dt){
+  elapsed += dt;
+  dayT = (dayT + dt/150) % 1;
+  weatherT -= dt;
+  if (weatherT <= 0){ weather = weather==="clear" ? "rain" : "clear"; weatherT = rr(24,44);
+    toast(weather==="rain" ? "🌧 Rain rolls over Embervale…" : "🌤 The rain clears."); }
+  if (weather==="rain"){
+    for (let i=0;i<7;i++) rainDrops.push({x:cam.x+Math.random()*W, y:cam.y-20, v:rr(620,860)});
+    if (Math.random()<dt*0.25 && slimes.length<26) spawnSlimes(1);
+  }
+  rainDrops = rainDrops.filter(d=> (d.y += d.v*dt, d.x += 130*dt, d.y < cam.y+H+30));
+
+  let mx = (keys.d||keys.arrowright?1:0) - (keys.a||keys.arrowleft?1:0) + joyVec.x;
+  let my = (keys.s||keys.arrowdown?1:0) - (keys.w||keys.arrowup?1:0) + joyVec.y;
+  const inLake = Math.hypot(player.x-lake.x, player.y-lake.y) < lake.r;
+  const sprint = (keys.shift || Math.hypot(joyVec.x,joyVec.y)>0.92) ? 1.55 : 1;
+  if (mx||my){
+    const len = Math.hypot(mx,my); mx/=len; my/=len;
+    const sp = player.speed * sprint * (inLake ? 0.55 : 1);
+    player.x += mx*sp*dt; player.y += my*sp*dt;
+    if (mx) player.face = mx>0 ? 1 : -1;
+    player.walk += dt * (sprint>1 ? 13 : 9);
+    if (Math.random()<dt*8) particles.push({x:player.x+rr(-8,8),y:player.y+18,vx:rr(-15,15),vy:rr(-25,-5),life:.5,t:0,color:inLake?"#bfe6ff":"rgba(255,255,255,.7)",r:rr(2,4)});
+  }
+  collide(player);
+  player.swing = Math.max(0, player.swing-dt);
+  player.hurtCd = Math.max(0, player.hurtCd-dt);
+
+  for (const c of crystals){
+    if (!c.got && Math.hypot(c.x-player.x, c.y-player.y) < 46){
+      c.got = true; got++; score += 200; sfx.crystal();
+      burst(c.x, c.y, "#ffd97a", 34, 300); burst(c.x, c.y, "#ff9e54", 20, 200);
+      floater(c.x, c.y-40, "💎 +200", "#ffd97a");
+      toast(got>=12 ? "✨ The last crystal! Dawn returns to Embervale!" :
+            "💎 Ember Crystal " + got + "/12 recovered!");
+      document.getElementById("quest").textContent =
+        got>=12 ? "✨ Quest complete!" :
+        "🗺️ Quest: " + (12-got) + " crystals remain. " +
+        (got<4 ? "Villagers in the south-west may know more." :
+         got<8 ? "Try the lake, the ruins, and the far corners." :
+                 "Almost there — check the minimap sparkles!");
+      if (got>=12){ endGame(true); return; }
+    }
+  }
+
+  for (const n of npcs){
+    n.wait -= dt;
+    if (n.wait<=0){ n.tx = village.x+rr(-300,300); n.ty = village.y+rr(-300,300); n.wait = rr(2.5,6); }
+    const dx=n.tx-n.x, dy=n.ty-n.y, d=Math.hypot(dx,dy);
+    if (d>8){ n.x += dx/d*52*dt; n.y += dy/d*52*dt; n.ph += dt*7; }
+    if (dialogNpc===n && Math.hypot(n.x-player.x,n.y-player.y)>150){
+      document.getElementById("dialog").classList.add("hidden"); dialogNpc=null;
+    }
+  }
+
+  const aggro = isNight() ? 560 : 380, slimeSpd = isNight() ? 128 : 92;
+  for (const s of slimes){
+    s.ph += dt*6; s.flash = Math.max(0, s.flash-dt); s.hitCd = Math.max(0, s.hitCd-dt);
+    if (s.vx||s.vy){ s.x+=s.vx*dt; s.y+=s.vy*dt; s.vx*=Math.pow(0.0018,dt); s.vy*=Math.pow(0.0018,dt);
+      if (Math.abs(s.vx)<4) s.vx=0; if (Math.abs(s.vy)<4) s.vy=0; collide(s); }
+    for (const o of slimes){ if (o===s) continue;
+      const dx=s.x-o.x, dy=s.y-o.y, d2=dx*dx+dy*dy;
+      if (d2>0.01 && d2<1600){ const d=Math.sqrt(d2); s.x+=dx/d*26*dt; s.y+=dy/d*26*dt; } }
+    const d = Math.hypot(player.x-s.x, player.y-s.y);
+    if (d < aggro && d > 34){
+      s.x += (player.x-s.x)/d * slimeSpd * dt;
+      s.y += (player.y-s.y)/d * slimeSpd * dt;
+      collide(s);
+    }
+    if (d < 52 && s.hitCd<=0 && player.hurtCd<=0){
+      s.hitCd = 0.9; player.hurtCd = 0.55; player.hp -= isNight()?9:6; shake = 7; sfx.hurt(); lastHurt=elapsed;
+      burst(player.x, player.y, "#ff5f6d", 12, 200);
+      floater(player.x, player.y-46, "OUCH!", "#ff8f9d");
+      if (player.hp<=0){ player.hp=0; endGame(false); return; }
+    }
+  }
+  if (isNight() && Math.random()<dt*0.12 && slimes.length<26) spawnSlimes(1);
+  if (!isNight() && slimes.length>10 && Math.random()<dt*0.5){
+    const s = slimes.pop(); burst(s.x,s.y,"#c6ffb0",14,160);
+  }
+
+  particles = particles.filter(p=> (p.t+=dt, p.x+=p.vx*dt, p.y+=p.vy*dt, p.vy+=260*dt, p.t<p.life));
+  floaters  = floaters.filter(f=> (f.t+=dt, f.y-=42*dt, f.t<1.4));
+
+  cam.x = clamp(player.x - W/2, 0, Math.max(0, WORLD-W));
+  cam.y = clamp(player.y - H/2, 0, Math.max(0, WORLD-H));
+  if (WORLD < W) cam.x = (WORLD-W)/2;
+  if (WORLD < H) cam.y = (WORLD-H)/2;
+  shake = Math.max(0, shake - dt*26);
+
+  if (elapsed-lastHurt>8 && player.hp>0 && player.hp<60)
+    player.hp = Math.min(60, player.hp + dt*1.6);
+  document.getElementById("lowhp").style.opacity =
+    player.hp<30 ? (0.55+0.35*Math.sin(elapsed*6)) : 0;
+  document.getElementById("hpbar").style.width = clamp(player.hp,0,100) + "%";
+  document.getElementById("hptext").textContent = Math.ceil(player.hp);
+  document.getElementById("crystals").textContent = got;
+  document.getElementById("score").textContent = score;
+  document.getElementById("clock").textContent =
+    (isNight() ? "🌙 Night" : dayT<0.35 ? "🌅 Morning" : dayT<0.65 ? "☀️ Day" : "🌇 Dusk") +
+    (weather==="rain" ? " · 🌧" : "");
+}
+
+/* ---------- drawing ---------- */
+function shadow(x,y,rx){ ctx.fillStyle="rgba(0,0,0,.22)"; ctx.beginPath();
+  ctx.ellipse(x,y,rx,rx*0.36,0,0,6.283); ctx.fill(); }
+function drawTree(t,now){
+  const sway = Math.sin(now*0.001+t.ph)*2;
+  shadow(t.x, t.y+t.r*0.55, t.r*0.95);
+  ctx.fillStyle="#6b4a2f"; ctx.fillRect(t.x-5, t.y-6, 10, t.r*0.62);
+  const g = ctx.createRadialGradient(t.x-t.r*0.3+sway, t.y-t.r*0.75, t.r*0.2, t.x+sway, t.y-t.r*0.35, t.r*1.25);
+  g.addColorStop(0, "hsl("+(118+t.hue)+",62%,46%)");
+  g.addColorStop(1, "hsl("+(128+t.hue)+",58%,26%)");
+  ctx.fillStyle=g;
+  for (const [ox,oy,or] of [[0,-0.55,1],[-0.55,-0.2,0.72],[0.55,-0.2,0.72]]){
+    ctx.beginPath(); ctx.arc(t.x+ox*t.r+sway, t.y+oy*t.r, or*t.r, 0, 6.283); ctx.fill();
+  }
+  ctx.fillStyle="rgba(255,255,255,.16)";
+  ctx.beginPath(); ctx.arc(t.x-t.r*0.32+sway, t.y-t.r*0.78, t.r*0.34, 0, 6.283); ctx.fill();
+}
+function drawHouse(h){
+  shadow(h.x, h.y+h.h/2+8, h.w*0.62);
+  ctx.fillStyle="#f3e2c2"; ctx.fillRect(h.x-h.w/2, h.y-h.h/2, h.w, h.h);
+  ctx.fillStyle="rgba(0,0,0,.08)"; ctx.fillRect(h.x-h.w/2, h.y+h.h/2-14, h.w, 14);
+  ctx.fillStyle=h.roof;
+  ctx.beginPath();
+  ctx.moveTo(h.x-h.w/2-14, h.y-h.h/2+4); ctx.lineTo(h.x, h.y-h.h/2-52); ctx.lineTo(h.x+h.w/2+14, h.y-h.h/2+4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,.18)";
+  ctx.beginPath(); ctx.moveTo(h.x-h.w/2-14,h.y-h.h/2+4); ctx.lineTo(h.x,h.y-h.h/2-52); ctx.lineTo(h.x,h.y-h.h/2+4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#7a4b28"; ctx.fillRect(h.x-13, h.y+8, 26, 40);
+  ctx.fillStyle="rgba(255,205,90,"+(isNight()?0.95:0.55)+")";
+  ctx.fillRect(h.x-h.w/2+14, h.y-8, 20, 20); ctx.fillRect(h.x+h.w/2-34, h.y-8, 20, 20);
+  ctx.strokeStyle="rgba(90,55,25,.8)"; ctx.lineWidth=2;
+  ctx.strokeRect(h.x-h.w/2+14, h.y-8, 20, 20); ctx.strokeRect(h.x+h.w/2-34, h.y-8, 20, 20);
+  if (isNight()){ const g=ctx.createRadialGradient(h.x,h.y,10,h.x,h.y,150);
+    g.addColorStop(0,"rgba(255,190,80,.20)"); g.addColorStop(1,"rgba(255,190,80,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(h.x,h.y,150,0,6.283); ctx.fill(); }
+}
+function drawFigure(x,y,hue,ph,face,isPlayer){
+  const bob = Math.abs(Math.sin(ph))*3;
+  shadow(x, y+20, 17);
+  ctx.fillStyle="hsl("+hue+",55%,42%)";
+  ctx.beginPath(); ctx.ellipse(x, y+4-bob, 15, 19, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle="hsl("+hue+",60%,55%)";
+  ctx.beginPath(); ctx.ellipse(x, y-bob, 15, 15, 0, 3.14, 6.283); ctx.fill();
+  ctx.fillStyle="#ffd9b3";
+  ctx.beginPath(); ctx.arc(x, y-17-bob, 11, 0, 6.283); ctx.fill();
+  ctx.fillStyle="hsl("+hue+",65%,34%)";
+  ctx.beginPath(); ctx.arc(x, y-20-bob, 11.5, 3.3, 6.1); ctx.fill();
+  ctx.fillStyle="#26303f";
+  ctx.beginPath(); ctx.arc(x+face*4-3.5, y-16-bob, 1.7, 0, 6.283); ctx.arc(x+face*4+3.5, y-16-bob, 1.7, 0, 6.283); ctx.fill();
+  if (isPlayer){
+    ctx.fillStyle="#ffb347"; ctx.fillRect(x-11, y-2-bob, 22, 5);
+    const sw = player.swing>0 ? Math.sin((0.32-player.swing)/0.32*Math.PI) : 0;
+    const ang = face>0 ? (-0.7 + sw*2.1) : (Math.PI+0.7 - sw*2.1);
+    const hx = x + face*15, hy = y+2-bob;
+    ctx.strokeStyle="#e8eef7"; ctx.lineWidth=4; ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(hx+Math.cos(ang)*34, hy+Math.sin(ang)*34); ctx.stroke();
+    ctx.strokeStyle="#8a5a2b"; ctx.lineWidth=5;
+    ctx.beginPath(); ctx.moveTo(hx-Math.cos(ang)*7, hy-Math.sin(ang)*7); ctx.lineTo(hx,hy); ctx.stroke();
+    if (player.swing>0){
+      ctx.strokeStyle="rgba(255,255,255,.5)"; ctx.lineWidth=10;
+      ctx.beginPath(); ctx.arc(x, y-bob, 62, face>0?-1.1:Math.PI-1.0, face>0?0.9:Math.PI+1.1, face<0); ctx.stroke();
+    }
+    if (player.hurtCd>0.3){ ctx.fillStyle="rgba(255,70,80,.35)";
+      ctx.beginPath(); ctx.arc(x,y-4,26,0,6.283); ctx.fill(); }
+  }
+}
+function draw(now){
+  const sx = shake ? (Math.random()*2-1)*shake : 0, sy = shake ? (Math.random()*2-1)*shake : 0;
+  ctx.save();
+  ctx.translate(-cam.x+sx, -cam.y+sy);
+  const vx0=cam.x-80, vy0=cam.y-80, vx1=cam.x+W+80, vy1=cam.y+H+80;
+  const vis = e => e.x>vx0 && e.x<vx1 && e.y>vy0 && e.y<vy1;
+
+  const gg = ctx.createLinearGradient(0,0,WORLD,WORLD);
+  gg.addColorStop(0,"#5da24e"); gg.addColorStop(0.5,"#4c9440"); gg.addColorStop(1,"#3e8438");
+  ctx.fillStyle=gg; ctx.fillRect(0,0,WORLD,WORLD);
+  ctx.fillStyle="rgba(255,255,255,.045)";
+  const tile=210;
+  for (let gx=Math.floor(vx0/tile)*tile; gx<vx1; gx+=tile)
+    for (let gy=Math.floor(vy0/tile)*tile; gy<vy1; gy+=tile)
+      if (((gx/tile)+(gy/tile))%2===0) ctx.fillRect(gx,gy,tile,tile);
+  ctx.strokeStyle="rgba(196,158,105,.75)"; ctx.lineCap="round";
+  ctx.lineWidth=54; ctx.beginPath();
+  ctx.moveTo(WORLD/2,WORLD/2); ctx.quadraticCurveTo(1500,2500,village.x,village.y); ctx.stroke();
+  ctx.lineWidth=44; ctx.beginPath();
+  ctx.moveTo(WORLD/2,WORLD/2); ctx.quadraticCurveTo(2900,2700,ruins.x,ruins.y); ctx.stroke();
+  ctx.strokeStyle="rgba(226,192,138,.6)"; ctx.lineWidth=30; ctx.beginPath();
+  ctx.moveTo(WORLD/2,WORLD/2); ctx.quadraticCurveTo(1500,2500,village.x,village.y); ctx.stroke();
+
+  const lg = ctx.createRadialGradient(lake.x-120,lake.y-120,60,lake.x,lake.y,lake.r);
+  lg.addColorStop(0,"#7fd4f2"); lg.addColorStop(0.75,"#3d9fd6"); lg.addColorStop(1,"#2b7fb8");
+  ctx.fillStyle="#e6d29a"; ctx.beginPath(); ctx.arc(lake.x,lake.y,lake.r+26,0,6.283); ctx.fill();
+  ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(lake.x,lake.y,lake.r,0,6.283); ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.45)"; ctx.lineWidth=3;
+  for (let i=0;i<5;i++){
+    const a=now*0.0004+i*1.26, rad=lake.r*(0.35+0.13*i);
+    ctx.beginPath(); ctx.arc(lake.x+Math.cos(a)*40, lake.y+Math.sin(a)*26, rad, a, a+1.1); ctx.stroke();
+  }
+  ctx.fillStyle="rgba(150,150,160,.5)"; ctx.beginPath(); ctx.arc(ruins.x,ruins.y,270,0,6.283); ctx.fill();
+  ctx.strokeStyle="rgba(90,90,105,.7)"; ctx.lineWidth=6;
+  ctx.beginPath(); ctx.arc(ruins.x,ruins.y,215,0,6.283); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ruins.x,ruins.y,130,0,6.283); ctx.stroke();
+
+  for (const f of flowers) if (vis(f)){
+    ctx.fillStyle=f.c; const s=2.6+Math.sin(now*0.003+f.ph)*0.7;
+    ctx.beginPath(); ctx.arc(f.x,f.y,s,0,6.283); ctx.fill();
+  }
+
+  for (const c of crystals){
+    if (c.got || !vis(c)) continue;
+    const bobY = Math.sin(now*0.003+c.ph)*7;
+    const g=ctx.createRadialGradient(c.x,c.y+bobY,4,c.x,c.y+bobY,74);
+    g.addColorStop(0,"rgba(255,200,80,.55)"); g.addColorStop(1,"rgba(255,200,80,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c.x,c.y+bobY,74,0,6.283); ctx.fill();
+    shadow(c.x, c.y+22, 16);
+    const cg=ctx.createLinearGradient(c.x,c.y-30+bobY,c.x,c.y+24+bobY);
+    cg.addColorStop(0,"#fff3c4"); cg.addColorStop(0.5,"#ffb347"); cg.addColorStop(1,"#ff7b54");
+    ctx.fillStyle=cg;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y-32+bobY); ctx.lineTo(c.x+15, c.y-4+bobY);
+    ctx.lineTo(c.x, c.y+24+bobY); ctx.lineTo(c.x-15, c.y-4+bobY);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="rgba(255,255,255,.8)"; ctx.lineWidth=1.6; ctx.stroke();
+    if (Math.random()<0.12) particles.push({x:c.x+(Math.random()*32-16),y:c.y+bobY,vx:Math.random()*24-12,vy:-46+Math.random()*26,life:.8,t:0,color:"#ffe9a8",r:2.4});
+  }
+
+  const ents = [];
+  for (const t of trees) if (vis(t)) ents.push({y:t.y, f:()=>drawTree(t,now)});
+  for (const r of rocks) if (vis(r)) ents.push({y:r.y, f:()=>{
+    shadow(r.x, r.y+r.r*0.5, r.r);
+    ctx.save(); ctx.translate(r.x,r.y); ctx.rotate(r.rot);
+    const g=ctx.createLinearGradient(0,-r.r,0,r.r);
+    g.addColorStop(0,"#b9c0cc"); g.addColorStop(1,"#79828f");
+    ctx.fillStyle=g; ctx.beginPath();
+    ctx.moveTo(-r.r,r.r*0.55); ctx.lineTo(-r.r*0.6,-r.r*0.7); ctx.lineTo(r.r*0.25,-r.r);
+    ctx.lineTo(r.r,-r.r*0.25); ctx.lineTo(r.r*0.75,r.r*0.55); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.25)";
+    ctx.beginPath(); ctx.moveTo(-r.r*0.6,-r.r*0.7); ctx.lineTo(r.r*0.25,-r.r); ctx.lineTo(r.r*0.1,-r.r*0.1); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }});
+  for (const h of houses) if (vis(h)) ents.push({y:h.y+40, f:()=>drawHouse(h)});
+  for (const n of npcs) if (vis(n)) ents.push({y:n.y, f:()=>{
+    drawFigure(n.x,n.y,n.hue,n.ph,1,false);
+    ctx.font="600 13px 'Segoe UI',sans-serif"; ctx.textAlign="center";
+    ctx.fillStyle="rgba(0,0,0,.45)"; ctx.fillText(n.name, n.x+1, n.y-40);
+    ctx.fillStyle="#fff"; ctx.fillText(n.name, n.x, n.y-41);
+    if (Math.hypot(n.x-player.x,n.y-player.y)<110){
+      ctx.fillStyle="#ffd97a"; ctx.font="700 15px 'Segoe UI',sans-serif";
+      ctx.fillText("[E] Talk", n.x, n.y-58+Math.sin(now*0.005)*3);
+    }
+  }});
+  for (const s of slimes) if (vis(s)) ents.push({y:s.y, f:()=>{
+    const sq = 1 + Math.sin(s.ph)*0.16;
+    shadow(s.x, s.y+16, s.r);
+    const g=ctx.createRadialGradient(s.x-7,s.y-12,4,s.x,s.y,s.r+8);
+    g.addColorStop(0, s.flash>0 ? "#ffffff" : "#b6ff9e");
+    g.addColorStop(1, s.flash>0 ? "#ffd0d0" : "#3fae4a");
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r*sq, s.r/sq, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.55)";
+    ctx.beginPath(); ctx.ellipse(s.x-8, s.y-11, 7, 4.5, -0.5, 0, 6.283); ctx.fill();
+    ctx.fillStyle="#1d3320";
+    const look = clamp((player.x-s.x)/60,-3,3);
+    ctx.beginPath(); ctx.arc(s.x-7+look, s.y-2, 3, 0, 6.283); ctx.arc(s.x+7+look, s.y-2, 3, 0, 6.283); ctx.fill();
+    if (s.hp<3){ ctx.fillStyle="rgba(0,0,0,.4)"; ctx.fillRect(s.x-16,s.y-s.r-13,32,5);
+      ctx.fillStyle="#8dff7a"; ctx.fillRect(s.x-16,s.y-s.r-13,32*s.hp/3,5); }
+  }});
+  ents.push({y:player.y, f:()=>drawFigure(player.x,player.y,215,player.walk,player.face,true)});
+  ents.sort((a,b)=>a.y-b.y).forEach(e=>e.f());
+
+  for (const p of particles){
+    ctx.globalAlpha = 1 - p.t/p.life; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.font="700 17px 'Segoe UI',sans-serif"; ctx.textAlign="center";
+  for (const f of floaters){
+    ctx.globalAlpha = 1 - f.t/1.4;
+    ctx.fillStyle="rgba(0,0,0,.5)"; ctx.fillText(f.text, f.x+1, f.y+1);
+    ctx.fillStyle=f.color; ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+
+  const sun = Math.sin((dayT-0.25)*Math.PI*2);
+  const darkness = clamp(0.52 - sun*0.55, 0, 0.58);
+  if (darkness>0.01){ ctx.fillStyle="rgba(10,16,52,"+darkness+")"; ctx.fillRect(0,0,W,H); }
+  if (dayT>0.68 && dayT<0.86){ ctx.fillStyle="rgba(255,120,50,.10)"; ctx.fillRect(0,0,W,H); }
+  if (isNight()){
+    const px=player.x-cam.x, py=player.y-cam.y;
+    const g=ctx.createRadialGradient(px,py,60,px,py,330);
+    g.addColorStop(0,"rgba(255,200,110,.20)"); g.addColorStop(1,"rgba(255,200,110,0)");
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="rgba(255,255,255,.85)";
+    for (let i=0;i<70;i++){ const sx2=(i*173)%W, sy2=(i*97)%(H*0.6);
+      ctx.globalAlpha=0.35+0.4*Math.abs(Math.sin(now*0.001+i)); ctx.fillRect(sx2,sy2,2,2); }
+    ctx.globalAlpha=1;
+  }
+  if (weather==="rain"){
+    ctx.fillStyle="rgba(70,100,150,.14)"; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle="rgba(190,220,255,.55)"; ctx.lineWidth=1.6; ctx.beginPath();
+    for (const d of rainDrops){ const x=d.x-cam.x, y=d.y-cam.y;
+      ctx.moveTo(x,y); ctx.lineTo(x-4,y+15); }
+    ctx.stroke();
+  }
+  const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.78);
+  vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,10,.34)");
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+
+  if (state==="play" && got<12){
+    let best=null, bd=1e18;
+    for (const c of crystals){ if (c.got) continue;
+      const d=(c.x-player.x)**2+(c.y-player.y)**2; if (d<bd){bd=d;best=c;} }
+    if (best && bd>420*420){
+      const a=Math.atan2(best.y-player.y, best.x-player.x);
+      const ax=W/2+Math.cos(a)*120, ay=H/2+Math.sin(a)*120;
+      ctx.save(); ctx.translate(ax,ay); ctx.rotate(a);
+      ctx.fillStyle="rgba(255,217,122,"+(0.65+0.3*Math.sin(now*0.006))+")";
+      ctx.beginPath(); ctx.moveTo(16,0); ctx.lineTo(-8,-9); ctx.lineTo(-3,0); ctx.lineTo(-8,9);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.font="700 12px 'Segoe UI',sans-serif"; ctx.textAlign="center";
+      ctx.fillStyle="rgba(255,233,168,.9)";
+      ctx.fillText(Math.round(Math.sqrt(bd)/10)+"m", ax, ay+26);
+    }
+  }
+  drawMinimap(now);
+}
+function drawMinimap(now){
+  const S=168, k=S/WORLD;
+  mctx.clearRect(0,0,S,S);
+  mctx.fillStyle="#3e7a38"; mctx.fillRect(0,0,S,S);
+  mctx.fillStyle="#3d9fd6"; mctx.beginPath(); mctx.arc(lake.x*k,lake.y*k,lake.r*k,0,6.283); mctx.fill();
+  mctx.fillStyle="#e8d9ae"; mctx.fillRect(village.x*k-9, village.y*k-9, 18, 18);
+  mctx.fillStyle="#9aa0ad"; mctx.beginPath(); mctx.arc(ruins.x*k,ruins.y*k,11,0,6.283); mctx.fill();
+  for (const c of crystals){ if (c.got) continue;
+    mctx.fillStyle = Math.sin(now*0.006+c.ph)>0 ? "#ffd97a" : "#ff9e54";
+    mctx.beginPath(); mctx.arc(c.x*k,c.y*k,3.2,0,6.283); mctx.fill();
+  }
+  mctx.fillStyle="#8dff7a";
+  for (const s of slimes){ mctx.beginPath(); mctx.arc(s.x*k,s.y*k,2,0,6.283); mctx.fill(); }
+  mctx.fillStyle="#fff"; mctx.strokeStyle="#ffb347"; mctx.lineWidth=2;
+  mctx.beginPath(); mctx.arc(player.x*k,player.y*k,4.4,0,6.283); mctx.fill(); mctx.stroke();
+  mctx.fillStyle="rgba(255,255,255,.85)"; mctx.font="700 10px sans-serif"; mctx.textAlign="left";
+  mctx.fillText("EMBERVALE", 7, 14);
+}
+
+/* ---------- flow ---------- */
+function endGame(won){
+  if (state==="end") return;
+  state="end"; if (won) sfx.win(); else sfx.lose();
+  document.getElementById("dialog").classList.add("hidden"); dialogNpc=null;
+  document.getElementById("lowhp").style.opacity=0;
+  const mins=Math.floor(elapsed/60), secs=Math.floor(elapsed%60);
+  document.getElementById("endTitle").textContent = won ? "DAWN RETURNS" : "THE VALLEY SLEEPS";
+  document.getElementById("endSub").textContent = won ?
+    "All 12 Ember Crystals recovered — Embervale glows again!" :
+    "The slimes got you this time. The crystals still wait…";
+  document.getElementById("endStats").innerHTML =
+    "💎 Crystals: <b>"+got+"/12</b> &nbsp;·&nbsp; 🟢 Slimes defeated: <b>"+kills+"</b><br>" +
+    "⭐ Score: <b>"+score+"</b> &nbsp;·&nbsp; ⏱ Time: <b>"+mins+"m "+secs+"s</b>";
+  setTimeout(()=> document.getElementById("endScreen").classList.remove("hidden"), won?900:500);
+  if (won) for (let i=0;i<5;i++)
+    setTimeout(()=>burst(player.x+rr(-260,260), player.y+rr(-220,60),
+      ["#ffd97a","#ff9ecb","#8dff7a","#7fd4f2"][i%4], 40, 340), i*220);
+}
+function startGame(){
+  audioInit(); lastHurt=-99;
+  for (const k in keys) keys[k]=false; joyVec.x=0; joyVec.y=0;
+  document.getElementById("dialog").classList.add("hidden"); dialogNpc=null;
+  player.x=WORLD/2; player.y=WORLD/2; player.hp=100; player.swing=0; player.hurtCd=0;
+  score=0; got=0; kills=0; elapsed=0; dayT=0.32; weather="clear"; weatherT=30;
+  crystals.forEach(c=>c.got=false);
+  npcs.forEach(n=>n.talked=false);
+  slimes.length=0; particles=[]; floaters=[]; rainDrops=[];
+  spawnSlimes(14);
+  document.getElementById("quest").textContent =
+    "🗺️ Quest: Recover the 12 Ember Crystals scattered across Embervale. Talk to villagers for hints!";
+  document.getElementById("startScreen").classList.add("hidden");
+  document.getElementById("endScreen").classList.add("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+  state="play";
+  toast("🧭 Follow the sparkles on your minimap — good luck!");
+}
+/* ---------- touch controls ---------- */
+const joyVec={x:0,y:0};
+if ("ontouchstart" in window || navigator.maxTouchPoints>0)
+  document.getElementById("touch").classList.add("on");
+(function(){
+  const joy=document.getElementById("joy"), stick=document.getElementById("stick");
+  let pid=null;
+  const setVec=e=>{
+    const r=joy.getBoundingClientRect();
+    let dx=(e.clientX-(r.left+r.width/2))/(r.width/2);
+    let dy=(e.clientY-(r.top+r.height/2))/(r.height/2);
+    const len=Math.hypot(dx,dy); if (len>1){dx/=len;dy/=len;}
+    joyVec.x=dx; joyVec.y=dy;
+    stick.style.transform="translate(calc(-50% + "+(dx*36)+"px), calc(-50% + "+(dy*36)+"px))";
+  };
+  joy.addEventListener("pointerdown",e=>{pid=e.pointerId;joy.setPointerCapture(pid);setVec(e);});
+  joy.addEventListener("pointermove",e=>{if(e.pointerId===pid)setVec(e);});
+  const end=e=>{if(e.pointerId===pid){pid=null;joyVec.x=0;joyVec.y=0;
+    stick.style.transform="translate(-50%,-50%)";}};
+  joy.addEventListener("pointerup",end); joy.addEventListener("pointercancel",end);
+  const bind=(id,fn)=>{ const el=document.getElementById(id);
+    el.addEventListener("pointerdown",e=>{e.preventDefault(); if(state==="play")fn();}); };
+  bind("btnAtk",swing); bind("btnTalk",talk);
+})();
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("againBtn").addEventListener("click", startGame);
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (state==="play") update(dt);
+  else if (state==="start"){
+    cam.x = clamp(WORLD/2 + Math.cos(now*0.00007)*900 - W/2, 0, Math.max(0,WORLD-W));
+    cam.y = clamp(WORLD/2 + Math.sin(now*0.00007)*900 - H/2, 0, Math.max(0,WORLD-H));
+    dayT = 0.4;
+  } else if (state==="end"){
+    particles = particles.filter(p=> (p.t+=dt, p.x+=p.vx*dt, p.y+=p.vy*dt, p.vy+=260*dt, p.t<p.life));
+  }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+spawnSlimes(14);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
